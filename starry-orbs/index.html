@@ -25,6 +25,9 @@ button:enabled:active{transform:translateY(3px);filter:brightness(.95);box-shado
 button:focus-visible,.radio label:has(:focus-visible){outline:3px solid white;outline-offset:3px}
 @media(hover:hover){button:enabled:hover{filter:brightness(1.16)}}
 .mini{width:clamp(40px,8cqw,48px);aspect-ratio:1;padding:0;font-size:clamp(18px,4.4cqw,24px)}
+#sound.locked:after{content:'!';position:absolute;display:grid;place-items:center;bottom:-4px;right:-4px;border:2px solid #292144;background:var(--gold);border-radius:50%;width:18px;height:18px;font:bold 15px/1 sans-serif;text-shadow:none;color:#412649}
+.audioCheck{display:flex;align-items:center;gap:12px;margin:9px 0 14px;font-size:13px;color:#ffe699}
+#testAudio{padding:9px 13px;flex-shrink:0;font-size:14px}
 i{width:1.16em;height:1.16em;display:inline-grid;place-items:center;flex-shrink:0}
 i svg{display:block;width:100%;height:100%;filter:drop-shadow(0 2px 0 #19133365)}
 #frame,dialog{background:var(--ink);border:3px solid #161334;box-shadow:inset 0 0 0 2px #bcb8f4,inset 0 0 0 5px #595584,inset 0 0 0 7px #393461,0 4px #14112c,0 9px 18px #0b0a2550;border-radius:14px}
@@ -110,6 +113,7 @@ p{color:#c1c2e2;font:500 14px/1.7 var(--font);margin:14px 0}#ok{width:100%;heigh
  </div></fieldset>
  <label class="control" for="volume">音效音量<output id="vol"></output></label>
  <input type="range" id="volume" min="0" max="100" step="1">
+ <div class="audioCheck"><button id="testAudio" type="button">試聽音效</button><span id="audioReport" role="status"></span></div>
  <label class="control">顯示拖曳軌跡<input id="trail" type="checkbox" checked></label>
  <label class="control">加速消除與天降<input id="quick" type="checkbox"></label>
  <p>橫向或直向連成 3 顆以上同色珠即可消除。從第一次換位開始計時，放開後會自動天降。重試可回到上一次起手的盤面。</p>
@@ -224,11 +228,21 @@ const ease=t=>1-(1-t)**3;
 let prefs={limit:0,corner:.37,volume:70,mute:false,trail:true,quick:false,best:0};
 try{Object.assign(prefs,JSON.parse(localStorage.getItem('starfall-game-v1')))}catch{}
 const persist=()=>{try{localStorage.setItem('starfall-game-v1',JSON.stringify(prefs))}catch{}};
-let ac,master,bank={},lastTick=-1e3;
+let ac,master,bank={},lastTick=-1e3,audioError=false,pendingCue=null;
+const soundOff=()=>prefs.mute||!prefs.volume;
+const needsGesture=()=>!soundOff()&&(audioError||!!ac&&ac.state!=='running');
 function unlock(){
- if(!ac){
+ if(soundOff())return;
+ if(!ac||ac.state==='closed'){
   try{
    ac=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
+   ac.onstatechange=()=>{
+    refreshSound();
+    if(ac?.state==='running'&&pendingCue){
+     const cue=pendingCue;pendingCue=null;
+     if(now()-cue.t<550)play(...cue.args)
+    }
+   };
    master=ac.createGain();master.connect(ac.destination);
    for(const name in samples){
     const raw=atob(samples[name]),clip=ac.createBuffer(1,raw.length/2,24000),data=clip.getChannelData(0);
@@ -236,12 +250,23 @@ function unlock(){
     bank[name]=clip
    }
    master.gain.value=prefs.mute?0:prefs.volume/100
-  }catch{return}
+   audioError=false
+  }catch{audioError=true;ac?.close().catch(()=>{});ac=master=null;refreshSound();return}
  }
- if(ac.state!=='running')ac.resume().catch(()=>{})
+ if(ac.state!=='running'){
+  const ctx=ac;
+  ctx.resume().then(refreshSound,()=>{if(ac===ctx)refreshSound()});
+  refreshSound()
+ }
 }
 function play(name,level=0.5,rate=1,delay=0){
- if(!ac||!bank[name]||prefs.mute||!prefs.volume)return;
+ if(!ac||!bank[name]||soundOff())return;
+ if(ac.state!=='running'){
+  // Keep only the most recent cue while the browser waits for a gesture.
+  pendingCue={t:now(),args:[name,level,rate,delay]};
+  return
+ }
+ pendingCue=null;
  const src=ac.createBufferSource(),amp=ac.createGain();
  src.buffer=bank[name];src.playbackRate.value=rate;amp.gain.value=level;
  src.connect(amp);amp.connect(master);src.start(ac.currentTime+delay)
@@ -253,16 +278,32 @@ function tick(){
  lastTick=t
 }
 function refreshSound(){
- const off=prefs.mute||!prefs.volume;
+ const off=soundOff(),locked=needsGesture();
  icon($('sound').firstElementChild,off?'mute':'sound');
- $('sound').title=off?'開啟音效':'靜音';
+ $('sound').classList.toggle('locked',locked);
+ $('sound').title=off?'開啟音效':locked||!ac?'點一下啟動音效':'靜音';
  $('sound').setAttribute('aria-label',$('sound').title);
  if(master)master.gain.setTargetAtTime(off?0:prefs.volume/100,ac.currentTime,.009);
  $('vol').textContent=(off?0:prefs.volume)+'%';$('volume').value=off?0:prefs.volume
+ $('audioReport').textContent=off?'遊戲已靜音':audioError?'音效無法啟動，請用 Safari 或 Chrome 開啟':locked?'音效暫停中，點一下試聽':ac?'音效已啟動':'等待操作';
+ $('testAudio').textContent=off?'開啟並試聽':'試聽音效';
 }
 refreshSound();
-$('sound').onclick=()=>{unlock();prefs.mute=!!prefs.volume&&!prefs.mute;if(!prefs.volume)prefs.volume=70;refreshSound();play('pop',.44,1.45);persist()};
-$('volume').oninput=e=>{unlock();prefs.volume=+e.target.value;prefs.mute=false;refreshSound();persist()};
+// A touch pointerdown alone may not grant audio playback on mobile.
+function retryAudio(){if(needsGesture())unlock()}
+for(const event of ['pointerup','touchend','click'])grid.addEventListener(event,retryAudio,{capture:true,passive:true});
+window.addEventListener('pageshow',retryAudio);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)retryAudio()});
+function enableSound(){
+ prefs.mute=false;if(!prefs.volume)prefs.volume=70;
+ unlock();refreshSound();play('pop',.55,1.18);persist()
+}
+$('sound').onclick=()=>{
+ if(!ac||soundOff()||needsGesture()){enableSound();return}
+ prefs.mute=true;pendingCue=null;refreshSound();persist()
+};
+$('testAudio').onclick=enableSound;
+$('volume').oninput=e=>{prefs.volume=+e.target.value;prefs.mute=false;unlock();refreshSound();persist()};
 $('volume').onchange=()=>play('pop',.52,1.2);
 for(let n of ['trail','quick']){
  $(n).checked=prefs[n];
