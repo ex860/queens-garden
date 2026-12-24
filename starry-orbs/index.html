@@ -67,9 +67,14 @@ p{color:#c1c2e2;font:500 14px/1.7 var(--font);margin:14px 0}#ok{width:100%;heigh
 @media(max-height:690px){main{width:min(94vw,max(308px,calc(110dvh - 221px)))}header{margin-bottom:12px}footer{margin-top:12px}nav{margin-top:12px}}
 @media(orientation:landscape) and (max-height:520px){main{width:min(63vw,calc(114dvh - 76px));margin-right:30vw}header,nav,footer{position:absolute;left:calc(100% + 4vw);width:28vw}header{top:7%;flex-wrap:wrap;justify-content:center}.brand{width:100%;justify-content:center;margin:0}nav{flex-direction:column;top:48%;gap:10px}nav button{width:100%;flex:auto;height:40px}footer{bottom:2%;font-size:11px}.stats{height:39px}}
 @media(prefers-reduced-motion:reduce){.twinkle{animation:none;opacity:.3}}
+.edgeOption{display:none}
 @media (orientation:portrait) and (max-width:720px){
  body{overflow-x:clip}
  main{width:100%}
+ .control.edgeOption{display:flex}
+ #edgeHelp{display:block;font:500 13px/1.5 var(--font);color:#c1c2e2}
+ .inset #frame{margin-inline:26px}
+ .inset .stats{padding-inline:2.5%;font-size:clamp(11px,3cqw,17px)}
  header,nav{margin-inline:3vw}
  #frame{padding:6px 0;border-inline:0;border-radius:0;box-shadow:inset 0 2px #bcb8f4,inset 0 -2px #bcb8f4,inset 0 5px #595584,inset 0 -5px #595584,0 4px #14112c,0 9px 18px #0b0a2550}
  .stats,#surface{border-radius:0}
@@ -125,6 +130,8 @@ p{color:#c1c2e2;font:500 14px/1.7 var(--font);margin:14px 0}#ok{width:100%;heigh
  <div class="audioCheck"><button id="testAudio" type="button">試聽音效</button><span id="audioReport" role="status"></span></div>
  <label class="control">顯示拖曳軌跡<input id="trail" type="checkbox" checked></label>
  <label class="control">加速消除與天降<input id="quick" type="checkbox"></label>
+ <label class="control edgeOption">避開返回手勢<input id="edgeInset" type="checkbox" aria-describedby="edgeHelp"></label>
+ <small class="edgeOption" id="edgeHelp">若轉珠時仍會跳回上一頁，開啟後盤面左右會各留一點空間。</small>
  <p>橫向或直向連成 3 顆以上同色珠即可消除。從第一次換位開始計時，放開後會自動天降。重試可回到上一次起手的盤面。</p>
  <button id="ok">繼續練習</button>
  </form>
@@ -234,7 +241,7 @@ function showOrb(k){
 }
 const X=i=>i%cols+.5,Y=i=>Math.floor(i/cols)+.5,now=()=>performance.now();
 const ease=t=>1-(1-t)**3;
-let prefs={limit:0,corner:.37,volume:70,mute:false,trail:true,quick:false,best:0};
+let prefs={limit:0,corner:.37,volume:70,mute:false,trail:true,quick:false,edgeInset:false,best:0};
 try{Object.assign(prefs,JSON.parse(localStorage.getItem('starfall-game-v1')))}catch{}
 const persist=()=>{try{localStorage.setItem('starfall-game-v1',JSON.stringify(prefs))}catch{}};
 let ac,master,bank={},lastTick=-1e3,audioError=false,pendingCue=null;
@@ -314,9 +321,11 @@ $('sound').onclick=()=>{
 $('testAudio').onclick=enableSound;
 $('volume').oninput=e=>{prefs.volume=+e.target.value;prefs.mute=false;unlock();refreshSound();persist()};
 $('volume').onchange=()=>play('pop',.52,1.2);
-for(let n of ['trail','quick']){
+function applyInset(){document.body.classList.toggle('inset',!!prefs.edgeInset)}
+applyInset();
+for(let n of ['trail','quick','edgeInset']){
  $(n).checked=prefs[n];
- $(n).onchange=()=>{prefs[n]=$(n).checked;play('tick');persist()}
+ $(n).onchange=()=>{prefs[n]=$(n).checked;applyInset();play('tick');persist()}
 }
 for(const item of document.querySelectorAll('input[type=radio]')){
  item.checked=+item.value===prefs[item.name];
@@ -547,6 +556,13 @@ function release(){
  if(!groups.length){phase='ready';message();display();return}
  phase='clearing';display();resolveBoard(groups)
 }
+// Browser history swipes can begin before the first pointermove.
+// Keep taps and navigation outside the board untouched.
+grid.addEventListener('touchstart',e=>{
+ if(!e.cancelable||e.touches.length!==1)return;
+ const r=grid.getBoundingClientRect(),x=e.touches[0].clientX-r.left;
+ if(x<=r.width/6||x>=r.width*5/6)e.preventDefault()
+},{passive:false,capture:true});
 grid.addEventListener('pointerdown',pickup);
 grid.addEventListener('pointermove',move);
 grid.addEventListener('pointerup',e=>{if(drag?.id===e.pointerId){move(e);release()}});
