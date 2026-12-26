@@ -71,9 +71,11 @@ p{color:#c1c2e2;font:500 14px/1.7 var(--font);margin:14px 0}#ok{width:100%;heigh
 @media (orientation:portrait) and (max-width:720px){
  body{overflow-x:clip}
  main{width:100%}
- .control.edgeOption{display:flex}
+ .edgeOption{display:block}
+ #edgeInset{display:block;margin:0;height:30px;touch-action:pan-y}
+ #edgeValue{color:var(--gold);font-variant-numeric:tabular-nums}
  #edgeHelp{display:block;font:500 13px/1.5 var(--font);color:#c1c2e2}
- .inset #frame{margin-inline:26px}
+ #frame{margin-inline:var(--edge-inset,0px)}
  .inset .stats{padding-inline:2.5%;font-size:clamp(11px,3cqw,17px)}
  header,nav{margin-inline:3vw}
  #frame{padding:6px 0;border-inline:0;border-radius:0;box-shadow:inset 0 2px #bcb8f4,inset 0 -2px #bcb8f4,inset 0 5px #595584,inset 0 -5px #595584,0 4px #14112c,0 9px 18px #0b0a2550}
@@ -130,8 +132,11 @@ p{color:#c1c2e2;font:500 14px/1.7 var(--font);margin:14px 0}#ok{width:100%;heigh
  <div class="audioCheck"><button id="testAudio" type="button">試聽音效</button><span id="audioReport" role="status"></span></div>
  <label class="control">顯示拖曳軌跡<input id="trail" type="checkbox" checked></label>
  <label class="control">加速消除與天降<input id="quick" type="checkbox"></label>
- <label class="control edgeOption">避開返回手勢<input id="edgeInset" type="checkbox" aria-describedby="edgeHelp"></label>
- <small class="edgeOption" id="edgeHelp">若轉珠時仍會跳回上一頁，開啟後盤面左右會各留一點空間。</small>
+ <div class="edgeOption">
+  <label class="control" for="edgeInset">盤面左右留白<output id="edgeValue" for="edgeInset"></output></label>
+  <input id="edgeInset" type="range" min="0" max="32" step="1" aria-describedby="edgeHelp">
+  <small id="edgeHelp">0 px 為滿版。若常滑回上一頁，可增加留白。</small>
+ </div>
  <p>橫向或直向連成 3 顆以上同色珠即可消除。從第一次換位開始計時，放開後會自動天降。重試可回到上一次起手的盤面。</p>
  <button id="ok">繼續練習</button>
  </form>
@@ -241,7 +246,7 @@ function showOrb(k){
 }
 const X=i=>i%cols+.5,Y=i=>Math.floor(i/cols)+.5,now=()=>performance.now();
 const ease=t=>1-(1-t)**3;
-let prefs={limit:0,corner:.37,volume:70,mute:false,trail:true,quick:false,edgeInset:false,best:0};
+let prefs={limit:0,corner:.37,volume:70,mute:false,trail:true,quick:false,edgeInset:0,best:0};
 try{Object.assign(prefs,JSON.parse(localStorage.getItem('starfall-game-v1')))}catch{}
 const persist=()=>{try{localStorage.setItem('starfall-game-v1',JSON.stringify(prefs))}catch{}};
 let ac,master,bank={},lastTick=-1e3,audioError=false,pendingCue=null;
@@ -321,11 +326,21 @@ $('sound').onclick=()=>{
 $('testAudio').onclick=enableSound;
 $('volume').oninput=e=>{prefs.volume=+e.target.value;prefs.mute=false;unlock();refreshSound();persist()};
 $('volume').onchange=()=>play('pop',.52,1.2);
-function applyInset(){document.body.classList.toggle('inset',!!prefs.edgeInset)}
+// Earlier versions saved the edge guard as a checkbox.
+if(typeof prefs.edgeInset==='boolean')prefs.edgeInset=prefs.edgeInset?12:0;
+function applyInset(){
+ const px=clamp(Math.round(Number(prefs.edgeInset)||0),0,32);
+ prefs.edgeInset=px;
+ $('edgeInset').value=px;
+ $('edgeValue').textContent='每側 '+px+' px';
+ document.body.style.setProperty('--edge-inset',px+'px');
+ document.body.classList.toggle('inset',px>0)
+}
 applyInset();
-for(let n of ['trail','quick','edgeInset']){
+$('edgeInset').oninput=e=>{prefs.edgeInset=e.target.valueAsNumber;applyInset();persist()};
+for(let n of ['trail','quick']){
  $(n).checked=prefs[n];
- $(n).onchange=()=>{prefs[n]=$(n).checked;applyInset();play('tick');persist()}
+ $(n).onchange=()=>{prefs[n]=$(n).checked;play('tick');persist()}
 }
 for(const item of document.querySelectorAll('input[type=radio]')){
  item.checked=+item.value===prefs[item.name];
@@ -423,12 +438,6 @@ function render(){
  pen.fillStyle='#242346';pen.fillRect(0,0,6,5);
  for(let i=0;i<30;i++)if((i+Math.floor(i/6))%2===0){
   pen.fillStyle='#363460';pen.fillRect(i%6,Math.floor(i/6),1,1)
- }
- if(drag){
-  let x=X(drag.index),y=Y(drag.index);
-  pen.fillStyle='#f4d58e42';pen.fillRect(x-.5,y-.5,1,1);
-  pen.strokeStyle='#fff3a9';pen.lineWidth=.032;pen.strokeRect(x-.48,y-.48,.96,.96);
-  sprite(drag.hold.k,x,y,.96,.38)
  }
  let moving=false;
  board.forEach((p,i)=>{
