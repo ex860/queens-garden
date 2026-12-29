@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8">
-<meta name="starry-build" content="20261229073400">
+<meta name="starry-build" content="20261229094647">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14183c">
 <link rel="preload" href="./night.webp" as="image">
@@ -59,11 +59,17 @@ nav button,#ok{height:clamp(47px,9.3cqw,56px);flex:1;font-size:clamp(15px,3.6cqw
 [hidden]{display:none!important}
 #stopFalls:enabled{background:linear-gradient(#ff887b,#e74455);box-shadow:inset 0 0 0 2px #ffbc9d,inset 0 -5px #b42646,0 3px var(--ink)}
 #stopFalls:before{content:'';display:block;width:.7em;height:.7em;background:currentColor;border-radius:2px}
-#colorHelp{display:block;margin-top:7px;color:#ffdf96;font:500 13px/1.4 var(--font)}
+#colorHelp,#skyHelp{display:block;margin-top:6px;color:#ffdf96;font:500 13px/1.4 var(--font)}
+#skyHelp{margin-top:0}
+dialog{overscroll-behavior:contain}
 footer{text-align:center;font-size:clamp(12px,2.6cqw,14px);letter-spacing:.07em;color:#f2efff;text-shadow:0 2px 2px #100c31,0 0 5px #0b0721,0 0 12px #0b0721;margin:18px 0 0;line-height:1.5}
 footer:before,footer:after{content:'✦';color:var(--gold);padding:0 10px}
 dialog{padding:26px 28px;width:min(92vw,410px);color:var(--pale);background-color:#22234a;max-height:94dvh}
 dialog::backdrop{background:#080823a8;backdrop-filter:blur(5px)}
+#options form{display:flex;flex-direction:column;max-height:calc(94vh - 60px);max-height:calc(94dvh - 60px)}
+#settingsBody{overflow-y:auto;overscroll-behavior:contain;margin:7px -14px 12px;padding:0 14px;scrollbar-width:thin;scrollbar-color:#666999 transparent}
+#options .modalTitle{flex:none}
+#options #ok{flex:0 0 46px}
 .modalTitle{gap:10px;font-size:19px}.modalTitle button{margin-left:auto;width:37px}
 h2{font-size:21px}
 fieldset{border:0;padding:0;margin:13px 0}legend{margin-bottom:7px;padding:0}
@@ -104,9 +110,9 @@ p{color:#c1c2e2;font:500 14px/1.7 var(--font);margin:14px 0}#ok{width:100%;heigh
 </header>
 <section id="frame">
  <div class="stats">
-  <div class="combo"><i data-icon="star"></i><span>Combo</span><b id="count">0</b></div>
+  <div class="combo"><i data-icon="star"></i><span id="comboLabel">Combo</span><b id="count">0</b></div>
   <div><i data-icon="steps"></i>步數<b id="steps">0</b></div>
-  <div title="此色數的最高 Combo"><i data-icon="crown"></i>最高<b id="best">0</b></div>
+  <div title="目前練習規則的最高 Combo"><i data-icon="crown"></i>最高<b id="best">0</b></div>
  </div>
  <div id="surface">
   <canvas id="board" width="720" height="600" aria-label="六欄五列轉珠盤，按住任一顆珠子移動，放開消除。"></canvas>
@@ -124,10 +130,19 @@ p{color:#c1c2e2;font:500 14px/1.7 var(--font);margin:14px 0}#ok{width:100%;heigh
 <dialog id="options">
  <form method="dialog">
  <div class="modalTitle"><i data-icon="gear"></i><h2>練習設定</h2><button class="mini" aria-label="關閉"><i data-icon="close"></i></button></div>
+ <div id="settingsBody">
  <div id="updates" hidden>
   <div><span id="version"></span><span id="updateStatus" role="status"></span></div>
   <button type="button" id="checkUpdate">檢查更新</button>
  </div>
+ <fieldset><legend>消除條件</legend>
+ <div class="radio">
+ <label><input type="radio" name="matchSize" value="2">2 消</label>
+ <label><input type="radio" name="matchSize" value="3" checked>3 消</label>
+ </div>
+ <label class="control">天降連消<input id="skyfall" type="checkbox" checked aria-describedby="skyHelp"></label>
+ <small id="skyHelp" aria-live="polite"></small>
+ </fieldset>
  <fieldset><legend>珠子色數</legend>
  <div class="radio" aria-describedby="colorHelp">
  <label><input type="radio" name="colorCount" value="1">1</label>
@@ -161,7 +176,8 @@ p{color:#c1c2e2;font:500 14px/1.7 var(--font);margin:14px 0}#ok{width:100%;heigh
   <input id="edgeInset" type="range" min="0" max="32" step="1" aria-describedby="edgeHelp">
   <small id="edgeHelp">0 px 為滿版。若常滑回上一頁，可增加留白。</small>
  </div>
- <p>橫向或直向連成 3 顆以上同色珠即可消除。從第一次換位開始計時，放開後會自動天降。重試可回到上一次起手的盤面。</p>
+ <p>橫向或直向連成指定數量以上的同色珠即可消除。從第一次換位開始計時。重試可回到上一次起手的盤面。</p>
+ </div>
  <button id="ok">繼續練習</button>
  </form>
 </dialog>
@@ -270,9 +286,11 @@ function showOrb(k){
 }
 const X=i=>i%cols+.5,Y=i=>Math.floor(i/cols)+.5,now=()=>performance.now();
 const ease=t=>1-(1-t)**3;
-let prefs={limit:0,corner:.37,volume:70,mute:false,trail:true,quick:false,edgeInset:0,best:0,colorCount:6,records:{}};
+let prefs={limit:0,corner:.37,volume:70,mute:false,trail:true,quick:false,edgeInset:0,best:0,colorCount:6,matchSize:3,skyfall:true,records:{}};
 try{Object.assign(prefs,JSON.parse(localStorage.getItem('starfall-game-v1')))}catch{}
 if(!Number.isInteger(prefs.colorCount)||prefs.colorCount<1||prefs.colorCount>6)prefs.colorCount=6;
+if(prefs.matchSize!==2)prefs.matchSize=3;
+prefs.skyfall=prefs.skyfall!==false;
 prefs.records[6]??=prefs.best;
 const persist=()=>{try{localStorage.setItem('starfall-game-v1',JSON.stringify(prefs))}catch{}};
 let ac,master,bank={},lastTick=-1e3,audioError=false,pendingCue=null;
@@ -390,31 +408,42 @@ function applyInset(){
 }
 applyInset();
 $('edgeInset').oninput=e=>{prefs.edgeInset=e.target.valueAsNumber;applyInset();persist()};
-for(let n of ['trail','quick']){
+for(let n of ['trail','quick','skyfall']){
  $(n).checked=prefs[n];
- $(n).onchange=()=>{prefs[n]=$(n).checked;play('tick');persist()}
+ $(n).onchange=()=>{prefs[n]=$(n).checked;play('tick');persist();explainRules()}
 }
-function explainColors(){
- $('colorHelp').textContent=prefs.colorCount===1?'一色模式會無限天降，按「停止天降」即可停下。':'變更色數會重新換盤，天降沿用同一組顏色。'
+function explainRules(){
+ $('skyHelp').textContent=prefs.skyfall?'落珠後繼續消除，首消和天降都計入 Combo。':'只計首消。消除後原地補珠，不會再連消。';
+ $('colorHelp').textContent=prefs.colorCount===1&&prefs.skyfall?'一色模式會無限天降，按「停止天降」即可停下。':'更改色數或消除條件會換盤。最高紀錄依規則分開計算。'
 }
-explainColors();
+explainRules();
 for(const item of document.querySelectorAll('input[type=radio]')){
  item.checked=+item.value===prefs[item.name];
- item.onchange=()=>{prefs[item.name]=+item.value;play('click');persist();explainColors();message()}
+ item.onchange=()=>{prefs[item.name]=+item.value;play('click');persist();explainRules();message()}
 }
 $('settings').onclick=()=>{
  if(drag)return;
  if(isFalling())stopFalls();
- unlock();play('click');$('options').showModal();$('options').scrollTop=0
+ unlock();play('click');$('options').showModal();$('settingsBody').scrollTop=0
 };
-$('options').onclose=()=>{play('tick');applyColorChange()};
+$('options').onclose=()=>{play('tick');applyRules()};
 $('options').onclick=e=>{if(e.target===$('options')){let r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close()}};
 
 let board=[],previous=null,combo=0,steps=0,phase='ready',drag=null,trail=[],effects=[],labels=[],activeFrame=0,limitEnd=0;
 let palette=[],stopRequested=false;
+// Active rules stay fixed until a move has fully resolved.
+let matchSize=prefs.matchSize,skyfall=prefs.skyfall;
+function recordKey(){
+ return matchSize===3&&skyfall?palette.length:palette.length+'-'+matchSize+'-'+(skyfall?'all':'first')
+}
 const isFalling=()=>phase==='clearing'||phase==='falling';
-function applyColorChange(){
- if(phase==='ready'&&!$('options').open&&palette.length!==prefs.colorCount)setup()
+function applyRules(){
+ if(phase!=='ready'||$('options').open)return;
+ const newBoard=palette.length!==prefs.colorCount||matchSize!==prefs.matchSize;
+ const scoringChanged=skyfall!==prefs.skyfall;
+ matchSize=prefs.matchSize;skyfall=prefs.skyfall;
+ if(newBoard)setup();
+ else if(scoringChanged){combo=steps=0;display();message('')}
 }
 function stopFalls(){
  if(!isFalling())return;
@@ -423,14 +452,16 @@ function stopFalls(){
 let tip='';
 function message(s){
  if(s!==undefined)tip=s;
- $('hint').textContent=tip||(palette.length===1?'轉動一格，開始無限天降':prefs.limit?prefs.limit+' 秒練習 ・ 第一次換位開始計時':'按住拖曳，可斜轉，放開消除')
+ const mode=matchSize+' 消 ・ '+(skyfall?'天降連消':'只計首消');
+ $('hint').textContent=tip||(!skyfall||matchSize===2?mode:palette.length===1?'轉動一格，開始無限天降':prefs.limit?prefs.limit+' 秒練習 ・ 第一次換位開始計時':'按住拖曳，可斜轉，放開消除')
 }
 function display(){
- $('steps').textContent=steps;$('count').textContent=combo;$('best').textContent=prefs.records[palette.length]||0;
+ $('comboLabel').textContent=skyfall?'Combo':'首消';
+ $('steps').textContent=steps;$('count').textContent=combo;$('best').textContent=prefs.records[recordKey()]||0;
  $('undo').disabled=phase!=='ready'||!previous;
  $('shuffle').disabled=phase!=='ready';
- $('shuffle').hidden=isFalling();
- $('stopFalls').hidden=!isFalling();
+ $('shuffle').hidden=skyfall&&isFalling();
+ $('stopFalls').hidden=!skyfall||!isFalling();
  $('stopFalls').disabled=stopRequested;
  $('stopFalls').textContent=stopRequested?'補珠後停止':'停止天降';
  $('settings').disabled=!!drag;
@@ -452,9 +483,7 @@ function randomBoard(){
  for(let attempt=0;attempt<48;attempt++){
   const a=[];
   for(let i=0;i<30;i++){
-   const valid=palette.filter(k=>
-    !(i%6>=2&&a[i-1].k===k&&a[i-2].k===k)&&
-    !(i>=12&&a[i-6].k===k&&a[i-12].k===k));
+   const valid=palette.filter(k=>!wouldMatch(a,i,k));
    if(!valid.length)break;
    a.push(piece(pick(valid)))
   }
@@ -462,17 +491,23 @@ function randomBoard(){
  }
  return Array.from({length:30},(_,i)=>piece(palette[(i%6+Math.floor(i/6))%palette.length]))
 }
-// Mark horizontal and vertical runs, then merge connected matching cells.
-function matches(a){
- const hit=new Set(),out=[];
- for(let i=0;i<30;i++){
-  for(const jump of [1,6]){
-   if(jump===1?i%6>3:i>=18)continue;
-   if(a[i].k===a[i+jump].k&&a[i].k===a[i+jump*2].k){
-    hit.add(i);hit.add(i+jump);hit.add(i+2*jump)
+// Count contiguous neighbors on both sides, without crossing row edges.
+function wouldMatch(a,i,k){
+ for(const jump of [1,6]){
+  let length=1;
+  for(const dir of [-jump,jump]){
+   for(let j=i+dir;j>=0&&j<30&&a[j]?.k===k;j+=dir){
+    if(jump===1&&Math.floor(j/6)!==Math.floor(i/6))break;
+    if(++length>=matchSize)return true
    }
   }
  }
+ return false
+}
+// Mark horizontal and vertical runs, then merge connected matching cells.
+function matches(a){
+ const hit=new Set(),out=[];
+ for(let i=0;i<30;i++)if(wouldMatch(a,i,a[i].k))hit.add(i);
  for(const start of hit){
   const group=[start];hit.delete(start);
   for(const i of group)for(const j of [i-6,i+6,i-1,i+1]){
@@ -692,7 +727,7 @@ function release(){
  play('click',.42,.76);requestDraw();
  if(!h.moved){phase='ready';display();return}
  const groups=matches(board);
- if(!groups.length){phase='ready';message();display();return}
+ if(!groups.length){phase='ready';message(skyfall?'':'首消 0 Combo');display();return}
  phase='clearing';display();resolveBoard(groups)
 }
 // Browser history swipes can begin before the first pointermove.
@@ -712,6 +747,35 @@ document.addEventListener('visibilitychange',()=>{
  if(document.hidden){release();if(isFalling())stopFalls()}
 });
 const wait=ms=>new Promise(res=>setTimeout(res,ms));
+// Fill only cleared positions, without gravity or a second scoring pass.
+async function refillInPlace(speed){
+ phase='falling';
+ const holes=[];
+ board.forEach((p,i)=>{if(!p)holes.push(i)});
+ // Prefer a clean next turn. With few colors, fixed neighbors can forbid all choices.
+ let budget=600;
+ function fill(index){
+  if(index===holes.length)return true;
+  if(--budget<0)return false;
+  const i=holes[index],valid=palette.filter(k=>!wouldMatch(board,i,k));
+  while(valid.length){
+   const [k]=valid.splice(Math.floor(rand()*valid.length),1);
+   board[i]=piece(k);
+   if(fill(index+1))return true;
+   board[i]=null
+  }
+  return false
+ }
+ if(!fill(0)){
+  for(const i of holes){
+   const valid=palette.filter(k=>!wouldMatch(board,i,k));
+   board[i]=piece(pick(valid.length?valid:palette))
+  }
+ }
+ const t=now(),d=165*speed;
+ for(const i of holes)board[i].m={kind:'enter',t,d};
+ requestDraw();await wait(d+8)
+}
 async function refill(speed){
  phase='falling';let longest=0,earliest=Infinity;
  const t=now();
@@ -739,12 +803,13 @@ async function refill(speed){
 }
 async function resolveBoard(groups){
  let waves=0,total=0,skyCombos=0;
+ const first=groups.length,key=recordKey();
  const speed=prefs.quick?.64:1;
  await wait(76*speed);
  while(groups.length){
   phase='clearing';
   if(waves++)skyCombos+=groups.length;
-  message(waves>1?'天降連消！':'消除中');
+  message(waves>1?'天降連消！':'首消計算中');
   for(let group of groups){
    combo++;total+=group.length;
    const k=board[group[0]].k,t=now(),big=group.length>=5,d=(big?220:184)*speed;
@@ -758,20 +823,21 @@ async function resolveBoard(groups){
    const inset=big?Math.min(1.85,1.28+String(combo).length*.13):1.1;
    labels.push({t,d:(big?555:490)*speed,x:clamp(x,inset,6-inset),y:clamp(y,.8,4.62),big,text:combo+' Combo'});
    clearSound(combo,big,speed);
-   if(combo>(prefs.records[palette.length]||0)){prefs.records[palette.length]=combo;persist()}
+   if(combo>(prefs.records[key]||0)){prefs.records[key]=combo;persist()}
    display();drawCat(false,true);
    $('count').animate?.([{transform:'scale(1.6)',color:'#fff'},{transform:'scale(1)'}],{duration:220,easing:'ease-out'});
    requestDraw();await wait(d+10*speed);
    for(let i of group)board[i]=null
   }
+  if(!skyfall){await refillInPlace(speed);break}
   await refill(speed);
   if(stopRequested)break;
   groups=matches(board)
  }
  const stopped=stopRequested;
  stopRequested=false;phase='ready';drawCat();display();requestDraw();
- message(combo+' Combo ・ 消除 '+total+' 顆'+(stopped?' ・ 已停止':skyCombos?' ・ 天降 '+skyCombos+' 組':''));
- applyColorChange()
+ message(skyCombos?'首消 '+first+' ＋ 天降 '+skyCombos+' ・ 共 '+combo+' Combo':'首消 '+first+' Combo ・ 消除 '+total+' 顆'+(stopped&&skyfall?' ・ 已停止':''));
+ applyRules()
 }
 function setup(replay=false,first=false){
  if(phase!=='ready'||(replay&&!previous))return;
@@ -782,7 +848,7 @@ function setup(replay=false,first=false){
  steps=combo=0;effects=[];flares=[];trail=[];labels=[];phase='enter';
  board.forEach((p,i)=>{p.m={kind:'enter',t:t+(X(i)+Y(i))*13,d:190}});
  display();message();requestDraw();
- setTimeout(()=>{phase='ready';display();applyColorChange()},326)
+ setTimeout(()=>{phase='ready';display();applyRules()},326)
 }
 $('stopFalls').onclick=stopFalls;
 $('shuffle').onclick=()=>setup();
