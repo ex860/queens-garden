@@ -2,6 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8">
+<meta name="starry-build" content="20261229071519">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14183c">
 <link rel="preload" href="./night.webp" as="image">
@@ -28,6 +29,10 @@ button:focus-visible,.radio label:has(:focus-visible){outline:3px solid white;ou
 #sound.locked:after{content:'!';position:absolute;display:grid;place-items:center;bottom:-4px;right:-4px;border:2px solid #292144;background:var(--gold);border-radius:50%;width:18px;height:18px;font:bold 15px/1 sans-serif;text-shadow:none;color:#412649}
 .audioCheck{display:flex;align-items:center;gap:12px;margin:9px 0 14px;font-size:13px;color:#ffe699}
 #testAudio{padding:9px 13px;flex-shrink:0;font-size:14px}
+#updates{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:12px 0 0;font-size:13px;line-height:1.5;color:#dadbf5}
+#updateStatus{display:block;color:var(--gold)}
+#checkUpdate{padding:9px 12px;flex-shrink:0;font-size:14px}
+#settings.available:after{content:'新版';position:absolute;bottom:-10px;background:var(--gold);color:#30214b;text-shadow:none;font-size:12px;padding:2px 6px;border-radius:6px;white-space:nowrap}
 i{width:1.16em;height:1.16em;display:inline-grid;place-items:center;flex-shrink:0}
 i svg{display:block;width:100%;height:100%;filter:drop-shadow(0 2px 0 #19133365)}
 #frame,dialog{background:var(--ink);border:3px solid #161334;box-shadow:inset 0 0 0 2px #bcb8f4,inset 0 0 0 5px #595584,inset 0 0 0 7px #393461,0 4px #14112c,0 9px 18px #0b0a2550;border-radius:14px}
@@ -119,6 +124,10 @@ p{color:#c1c2e2;font:500 14px/1.7 var(--font);margin:14px 0}#ok{width:100%;heigh
 <dialog id="options">
  <form method="dialog">
  <div class="modalTitle"><i data-icon="gear"></i><h2>練習設定</h2><button class="mini" aria-label="關閉"><i data-icon="close"></i></button></div>
+ <div id="updates" hidden>
+  <div><span id="version"></span><span id="updateStatus" role="status"></span></div>
+  <button type="button" id="checkUpdate">檢查更新</button>
+ </div>
  <fieldset><legend>珠子色數</legend>
  <div class="radio" aria-describedby="colorHelp">
  <label><input type="radio" name="colorCount" value="1">1</label>
@@ -708,6 +717,63 @@ $('stopFalls').onclick=stopFalls;
 $('shuffle').onclick=()=>setup();
 $('undo').onclick=()=>setup(true);
 setup(false,true);
+
+// Keep the offline HTML file self-contained. Pages serves the version in the first KB.
+if(/^https?:$/.test(location.protocol)){
+ const current=document.querySelector('meta[name="starry-build"]').content;
+ const button=$('checkUpdate'),status=$('updateStatus'),url=new URL(location.href);
+ const attempted=url.searchParams.get('_rev');
+ const label=current.slice(0,8)+'.'+current.slice(8,12);
+ $('updates').hidden=false;
+ $('version').textContent='版本 '+label;
+ // Let new bookmarks use the canonical URL, including after a forced refresh.
+ if(url.searchParams.has('v')||attempted){
+  url.searchParams.delete('v');url.searchParams.delete('_rev');
+  try{history.replaceState(history.state,'',url)}catch{}
+ }
+ let freshLaunch=true,newer='',busy=false,lastCheck=-Infinity;
+ for(const type of ['pointerdown','keydown','touchstart','visibilitychange']){
+  document.addEventListener(type,()=>{freshLaunch=false},{capture:true,once:true,passive:true})
+ }
+ function loadUpdate(){
+  if(!newer||drag||isFalling())return;
+  const next=new URL(url);
+  next.searchParams.set('_rev',newer+'-'+Date.now());
+  location.replace(next.href)
+ }
+ async function check(manual=false){
+  if(busy||newer||document.hidden||(!manual&&now()-lastCheck<10000))return;
+  busy=true;lastCheck=now();button.disabled=true;
+  if(manual)status.textContent='正在檢查…';
+  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),6000);
+  try{
+   const probe=new URL(url);
+   probe.searchParams.set('_check',Date.now());
+   const response=await fetch(probe,{cache:'no-store',headers:{Range:'bytes=0-1023'},signal:controller.signal});
+   if(!response.ok)throw Error('Unavailable');
+   const found=(await response.text()).match(/<meta name="starry-build" content="(\d{14})">/);
+   if(!found||found[1]<current)throw Error('Unverified build');
+   if(found[1]===current){status.textContent='已是最新版';return}
+   newer=found[1];
+   if(freshLaunch&&!manual&&!attempted&&!document.hidden&&!$('options').open&&now()<3500){
+    loadUpdate();return
+   }
+   $('settings').classList.add('available');
+   $('settings').setAttribute('aria-label','練習設定，有新版');
+   button.textContent='更新遊戲';
+   status.textContent='有新版，更新會換盤';
+  }catch{
+   status.textContent='無法檢查，請稍後重試'
+  }finally{
+   clearTimeout(timeout);busy=false;button.disabled=false
+  }
+ }
+ button.onclick=()=>newer?loadUpdate():check(true);
+ window.addEventListener('pageshow',()=>check());
+ window.addEventListener('online',()=>check(true));
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
+ check()
+}
 
 </script>
 </body></html>
