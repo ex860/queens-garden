@@ -51,13 +51,17 @@ nav{margin-top:clamp(16px,3.2cqw,22px);gap:clamp(10px,2.4cqw,14px)}
 nav button,#ok{height:clamp(47px,9.3cqw,56px);flex:1;font-size:clamp(15px,3.6cqw,19px);letter-spacing:.055em}
 #shuffle:enabled,#ok{background:linear-gradient(#ffe69a,#ffc668);box-shadow:inset 0 0 0 2px #ffedac,inset 0 5px #fff4bb,inset 0 -6px #e8984d,0 3px var(--ink);color:#452849;text-shadow:0 1px #fff6c2}
 #shuffle:enabled svg{filter:none}
+[hidden]{display:none!important}
+#stopFalls:enabled{background:linear-gradient(#ff887b,#e74455);box-shadow:inset 0 0 0 2px #ffbc9d,inset 0 -5px #b42646,0 3px var(--ink)}
+#stopFalls:before{content:'';display:block;width:.7em;height:.7em;background:currentColor;border-radius:2px}
+#colorHelp{display:block;margin-top:7px;color:#ffdf96;font:500 13px/1.4 var(--font)}
 footer{text-align:center;font-size:clamp(12px,2.6cqw,14px);letter-spacing:.07em;color:#f2efff;text-shadow:0 2px 2px #100c31,0 0 5px #0b0721,0 0 12px #0b0721;margin:18px 0 0;line-height:1.5}
 footer:before,footer:after{content:'✦';color:var(--gold);padding:0 10px}
 dialog{padding:26px 28px;width:min(92vw,410px);color:var(--pale);background-color:#22234a;max-height:94dvh}
 dialog::backdrop{background:#080823a8;backdrop-filter:blur(5px)}
 .modalTitle{gap:10px;font-size:19px}.modalTitle button{margin-left:auto;width:37px}
 h2{font-size:21px}
-fieldset{border:0;padding:0;margin:20px 0}legend{margin-bottom:10px;padding:0}
+fieldset{border:0;padding:0;margin:13px 0}legend{margin-bottom:7px;padding:0}
 .radio{gap:5px}.radio label{position:relative;text-align:center;flex:1;padding:10px 0;font-size:14px;color:#cccdf8;background:#343666;border-radius:6px;cursor:pointer}
 .radio label:has(:checked){background:var(--gold);color:#2b1b36}
 .radio input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
@@ -97,7 +101,7 @@ p{color:#c1c2e2;font:500 14px/1.7 var(--font);margin:14px 0}#ok{width:100%;heigh
  <div class="stats">
   <div class="combo"><i data-icon="star"></i><span>Combo</span><b id="count">0</b></div>
   <div><i data-icon="steps"></i>步數<b id="steps">0</b></div>
-  <div title="最高 Combo"><i data-icon="crown"></i>最高<b id="best">0</b></div>
+  <div title="此色數的最高 Combo"><i data-icon="crown"></i>最高<b id="best">0</b></div>
  </div>
  <div id="surface">
   <canvas id="board" width="720" height="600" aria-label="六欄五列轉珠盤，按住任一顆珠子移動，放開消除。"></canvas>
@@ -108,12 +112,23 @@ p{color:#c1c2e2;font:500 14px/1.7 var(--font);margin:14px 0}#ok{width:100%;heigh
 <nav>
  <button id="undo" disabled><i data-icon="undo"></i>重試上一步</button>
  <button id="shuffle"><i data-icon="shuffle"></i>隨機換盤</button>
+ <button id="stopFalls" hidden>停止天降</button>
 </nav>
 <footer aria-live="polite"><span id="hint">按住拖曳，可斜轉，放開消除</span></footer>
 </main>
 <dialog id="options">
  <form method="dialog">
  <div class="modalTitle"><i data-icon="gear"></i><h2>練習設定</h2><button class="mini" aria-label="關閉"><i data-icon="close"></i></button></div>
+ <fieldset><legend>珠子色數</legend>
+ <div class="radio" aria-describedby="colorHelp">
+ <label><input type="radio" name="colorCount" value="1">1</label>
+ <label><input type="radio" name="colorCount" value="2">2</label>
+ <label><input type="radio" name="colorCount" value="3">3</label>
+ <label><input type="radio" name="colorCount" value="4">4</label>
+ <label><input type="radio" name="colorCount" value="5">5</label>
+ <label><input type="radio" name="colorCount" value="6" checked>6</label>
+ </div>
+ <small id="colorHelp" aria-live="polite"></small></fieldset>
  <fieldset><legend>轉珠時間</legend>
  <div class="radio">
  <label><input type="radio" name="limit" value="0" checked>不限時</label>
@@ -189,7 +204,7 @@ for(let n=0;n<38;n++){
  $('sky').appendChild(el)
 }
 const colors=[
- '481642 9e2250 ce2451 f8454b ff704f ff9c66 ffdb92 fff6cb',
+ '440922 800d24 b70a21 e4081d ff2024 ff5145 ffaca1 fff8dc',
  '151c66 2037af 1b66dc 2399ff 44caff 84edff b8fbff eeffff',
  '073945 096251 059257 0ac479 43e98b 87ff9b befeb2 f4ffe1',
  '713043 bb511e e98b1c ffb624 ffdb42 ffed75 fff59e fffff0',
@@ -246,8 +261,10 @@ function showOrb(k){
 }
 const X=i=>i%cols+.5,Y=i=>Math.floor(i/cols)+.5,now=()=>performance.now();
 const ease=t=>1-(1-t)**3;
-let prefs={limit:0,corner:.37,volume:70,mute:false,trail:true,quick:false,edgeInset:0,best:0};
+let prefs={limit:0,corner:.37,volume:70,mute:false,trail:true,quick:false,edgeInset:0,best:0,colorCount:6,records:{}};
 try{Object.assign(prefs,JSON.parse(localStorage.getItem('starfall-game-v1')))}catch{}
+if(!Number.isInteger(prefs.colorCount)||prefs.colorCount<1||prefs.colorCount>6)prefs.colorCount=6;
+prefs.records[6]??=prefs.best;
 const persist=()=>{try{localStorage.setItem('starfall-game-v1',JSON.stringify(prefs))}catch{}};
 let ac,master,bank={},lastTick=-1e3,audioError=false,pendingCue=null;
 const soundOff=()=>prefs.mute||!prefs.volume;
@@ -342,38 +359,73 @@ for(let n of ['trail','quick']){
  $(n).checked=prefs[n];
  $(n).onchange=()=>{prefs[n]=$(n).checked;play('tick');persist()}
 }
+function explainColors(){
+ $('colorHelp').textContent=prefs.colorCount===1?'一色模式會無限天降，按「停止天降」即可停下。':'變更色數會重新換盤，天降沿用同一組顏色。'
+}
+explainColors();
 for(const item of document.querySelectorAll('input[type=radio]')){
  item.checked=+item.value===prefs[item.name];
- item.onchange=()=>{prefs[item.name]=+item.value;play('click');persist();message()}
+ item.onchange=()=>{prefs[item.name]=+item.value;play('click');persist();explainColors();message()}
 }
-$('settings').onclick=()=>{if(drag)return;unlock();play('click');$('options').showModal()};
-$('options').onclose=()=>play('tick');
+$('settings').onclick=()=>{
+ if(drag)return;
+ if(isFalling())stopFalls();
+ unlock();play('click');$('options').showModal();$('options').scrollTop=0
+};
+$('options').onclose=()=>{play('tick');applyColorChange()};
 $('options').onclick=e=>{if(e.target===$('options')){let r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close()}};
 
 let board=[],previous=null,combo=0,steps=0,phase='ready',drag=null,trail=[],effects=[],labels=[],activeFrame=0,limitEnd=0;
+let palette=[],stopRequested=false;
+const isFalling=()=>phase==='clearing'||phase==='falling';
+function applyColorChange(){
+ if(phase==='ready'&&!$('options').open&&palette.length!==prefs.colorCount)setup()
+}
+function stopFalls(){
+ if(!isFalling())return;
+ stopRequested=true;display()
+}
 let tip='';
 function message(s){
  if(s!==undefined)tip=s;
- $('hint').textContent=tip||(prefs.limit?prefs.limit+' 秒練習 ・ 第一次換位開始計時':'按住拖曳，可斜轉，放開消除')
+ $('hint').textContent=tip||(palette.length===1?'轉動一格，開始無限天降':prefs.limit?prefs.limit+' 秒練習 ・ 第一次換位開始計時':'按住拖曳，可斜轉，放開消除')
 }
 function display(){
- $('steps').textContent=steps;$('count').textContent=combo;$('best').textContent=prefs.best;
+ $('steps').textContent=steps;$('count').textContent=combo;$('best').textContent=prefs.records[palette.length]||0;
  $('undo').disabled=phase!=='ready'||!previous;
  $('shuffle').disabled=phase!=='ready';
+ $('shuffle').hidden=isFalling();
+ $('stopFalls').hidden=!isFalling();
+ $('stopFalls').disabled=stopRequested;
+ $('stopFalls').textContent=stopRequested?'補珠後停止':'停止天降';
  $('settings').disabled=!!drag;
  grid.style.cursor=drag?'grabbing':phase==='ready'?'grab':'default'
 }
-const piece=(k=Math.floor(rand()*6))=>({k,m:null});
-function randomBoard(){
- let a=[];
- for(let i=0;i<30;i++){
-  let k;
-  do{k=Math.floor(rand()*6)}while(
-   (i%6>=2&&a[i-1].k===k&&a[i-2].k===k)||
-   (i>=12&&a[i-6].k===k&&a[i-12].k===k));
-  a.push(piece(k))
+function pickPalette(n){
+ const pool=colors.map((_,i)=>i);
+ for(let i=pool.length-1;i>0;i--){
+  const j=Math.floor(rand()*(i+1));
+  [pool[i],pool[j]]=[pool[j],pool[i]]
  }
- return a
+ return pool.slice(0,n)
+}
+const pick=list=>list[Math.floor(rand()*list.length)];
+const piece=(k=pick(palette))=>({k,m:null});
+function randomBoard(){
+ if(palette.length===1)return Array.from({length:30},()=>piece(palette[0]));
+ // With two colors a horizontal pair and a vertical pair can forbid both choices.
+ for(let attempt=0;attempt<48;attempt++){
+  const a=[];
+  for(let i=0;i<30;i++){
+   const valid=palette.filter(k=>
+    !(i%6>=2&&a[i-1].k===k&&a[i-2].k===k)&&
+    !(i>=12&&a[i-6].k===k&&a[i-12].k===k));
+   if(!valid.length)break;
+   a.push(piece(pick(valid)))
+  }
+  if(a.length===30&&new Set(a.map(p=>p.k)).size===palette.length)return a
+ }
+ return Array.from({length:30},(_,i)=>piece(palette[(i%6+Math.floor(i/6))%palette.length]))
 }
 // Mark horizontal and vertical runs, then merge connected matching cells.
 function matches(a){
@@ -405,7 +457,7 @@ function pose(p,i,t){
   const a=Math.min(1,u/.76),b=Math.sin(clamp((u-.76)/.24,0,1)*Math.PI);
   return {x,y:m.y+(y-m.y)*a*a-.067*b,s:1,squash:.075*b}
  }
- if(m.kind==='clear')return {x,y,s:u<.26?1+.16*u/.26:1.16*(1-((u-.26)/.74)**2),flash:Math.sin(u*Math.PI)};
+ if(m.kind==='clear')return {x,y,s:u<.26?1+.16*u/.26:1.16*(1-((u-.26)/.74)**2),flash:m.glow*Math.sin(u*Math.PI)};
  if(m.kind==='enter')return {x,y,s:ease(u)+.10*Math.sin(u*Math.PI*1.25)*Math.sin(u*Math.PI)};
  const a=ease(u),b=Math.sin(Math.PI*u);
  return {x:m.x+(x-m.x)*a+(y-m.y)*.075*b,y:m.y+(y-m.y)*a-(x-m.x)*.075*b,s:1+(m.s-1)*(1-a)-.045*b}
@@ -445,7 +497,7 @@ function render(){
   const a=pose(p,i,t);if(p.m)moving=true;
   if(a.s>.005)sprite(p.k,a.x,a.y,a.s,1,a.squash);
   if(a.flash){
-   pen.fillStyle='#fffbef';pen.globalAlpha=a.flash*.75;
+   pen.fillStyle='#fffbef';pen.globalAlpha=a.flash;
    pen.beginPath();pen.arc(a.x,a.y,.405*a.s,0,Math.PI*2);pen.fill();
    pen.globalAlpha=1
   }
@@ -578,7 +630,9 @@ grid.addEventListener('pointerup',e=>{if(drag?.id===e.pointerId){move(e);release
 for(let event of ['lostpointercapture','pointercancel'])grid.addEventListener(event,e=>{if(drag?.id===e.pointerId)release()});
 grid.addEventListener('contextmenu',e=>e.preventDefault());
 window.addEventListener('blur',release);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)release()});
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){release();if(isFalling())stopFalls()}
+});
 const wait=ms=>new Promise(res=>setTimeout(res,ms));
 async function refill(speed){
  phase='falling';let longest=0,earliest=Infinity;
@@ -618,34 +672,39 @@ async function resolveBoard(groups){
    const k=board[group[0]].k,t=now(),d=184*speed;
    let x=0,y=0;
    for(const i of group){
-    board[i].m={kind:'clear',t,d};
+    board[i].m={kind:'clear',t,d,glow:Math.min(.75,5/group.length)};
     x+=X(i);y+=Y(i);burst(i,k,t,d)
    }
    labels.push({t,d:490*speed,x:clamp(x/group.length,1.1,4.9),y:clamp(y/group.length,.76,4.62),text:combo+' Combo'});
    const rate=Math.min(1.8,.87+.08*combo);
    play('pop',.69,rate);play('shine',.24,rate*1.16,.032);
-   if(combo>prefs.best){prefs.best=combo;persist()}
+   if(combo>(prefs.records[palette.length]||0)){prefs.records[palette.length]=combo;persist()}
    display();drawCat(false,true);
    $('count').animate?.([{transform:'scale(1.6)',color:'#fff'},{transform:'scale(1)'}],{duration:220,easing:'ease-out'});
    requestDraw();await wait(d+10*speed);
    for(let i of group)board[i]=null
   }
   await refill(speed);
+  if(stopRequested)break;
   groups=matches(board)
  }
- phase='ready';drawCat();display();requestDraw();
- message(combo+' Combo ・ 消除 '+total+' 顆'+(skyCombos?' ・ 天降 '+skyCombos+' 組':''))
+ const stopped=stopRequested;
+ stopRequested=false;phase='ready';drawCat();display();requestDraw();
+ message(combo+' Combo ・ 消除 '+total+' 顆'+(stopped?' ・ 已停止':skyCombos?' ・ 天降 '+skyCombos+' 組':''));
+ applyColorChange()
 }
 function setup(replay=false,first=false){
  if(phase!=='ready'||(replay&&!previous))return;
  if(!first){unlock();play('pop',.55,replay?1.2:.95)}
+ if(!replay)palette=pickPalette(prefs.colorCount);
  const t=now();board=replay?previous.map(k=>piece(k)):randomBoard();
  if(!replay)previous=null;
  steps=combo=0;effects=[];trail=[];labels=[];phase='enter';
  board.forEach((p,i)=>{p.m={kind:'enter',t:t+(X(i)+Y(i))*13,d:190}});
  display();message();requestDraw();
- setTimeout(()=>{phase='ready';display()},326)
+ setTimeout(()=>{phase='ready';display();applyColorChange()},326)
 }
+$('stopFalls').onclick=stopFalls;
 $('shuffle').onclick=()=>setup();
 $('undo').onclick=()=>setup(true);
 setup(false,true);
